@@ -1,0 +1,366 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>天气预报可视化大屏</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif;
+    background: linear-gradient(135deg, #0c1445 0%, #1a237e 30%, #283593 60%, #1a237e 100%);
+    color: #fff;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+  .container { max-width: 1400px; margin: 0 auto; padding: 20px; }
+  
+  /* Header */
+  .header {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 15px 0; border-bottom: 2px solid rgba(255,255,255,0.15); margin-bottom: 20px;
+  }
+  .header h1 { font-size: 2.2rem; font-weight: 300; letter-spacing: 4px; text-shadow: 0 0 30px rgba(100,180,255,0.5); }
+  .header h1 span { color: #64b5f6; font-weight: 700; }
+  .datetime { font-size: 1rem; color: rgba(255,255,255,0.7); text-align: right; }
+  .datetime .time { font-size: 2rem; font-weight: 300; }
+  
+  /* Search */
+  .search-box {
+    display: flex; gap: 10px; margin-bottom: 25px; justify-content: center;
+  }
+  .search-box input {
+    padding: 12px 20px; font-size: 1rem; border: 2px solid rgba(255,255,255,0.2);
+    border-radius: 30px; background: rgba(255,255,255,0.1); color: #fff; width: 320px;
+    outline: none; transition: all 0.3s;
+  }
+  .search-box input::placeholder { color: rgba(255,255,255,0.5); }
+  .search-box input:focus { border-color: #64b5f6; box-shadow: 0 0 20px rgba(100,180,255,0.3); }
+  .search-box button {
+    padding: 12px 30px; font-size: 1rem; border: none; border-radius: 30px;
+    background: linear-gradient(135deg, #42a5f5, #1565c0); color: #fff; cursor: pointer;
+    transition: all 0.3s; font-weight: 600;
+  }
+  .search-box button:hover { transform: translateY(-2px); box-shadow: 0 8px 25px rgba(66,165,245,0.4); }
+  
+  /* Main Grid */
+  .grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 20px; }
+  
+  /* Cards */
+  .card {
+    background: rgba(255,255,255,0.06); backdrop-filter: blur(10px);
+    border: 1px solid rgba(255,255,255,0.1); border-radius: 16px;
+    padding: 20px; transition: all 0.3s;
+  }
+  .card:hover { border-color: rgba(100,180,255,0.4); box-shadow: 0 8px 30px rgba(0,0,0,0.3); }
+  .card-title {
+    font-size: 1rem; color: rgba(255,255,255,0.6); margin-bottom: 12px;
+    letter-spacing: 2px; text-transform: uppercase;
+  }
+  
+  /* Current Weather - spans 2 cols */
+  .current-weather {
+    grid-column: 1 / 3; display: flex; align-items: center; gap: 30px;
+  }
+  .current-icon { font-size: 7rem; filter: drop-shadow(0 0 30px rgba(255,200,50,0.5)); }
+  .current-temp { font-size: 6rem; font-weight: 100; line-height: 1; }
+  .current-temp sup { font-size: 2rem; vertical-align: super; }
+  .current-info { display: flex; flex-direction: column; gap: 6px; }
+  .current-city { font-size: 1.8rem; font-weight: 600; }
+  .current-desc { font-size: 1.2rem; color: rgba(255,255,255,0.7); }
+  .current-details { display: flex; gap: 25px; margin-top: 10px; }
+  .detail-item { display: flex; align-items: center; gap: 8px; font-size: 0.95rem; color: rgba(255,255,255,0.8); }
+  .detail-item .icon { font-size: 1.3rem; }
+  
+  /* Stats */
+  .stats { grid-column: 3; display: flex; flex-direction: column; gap: 15px; }
+  .stat-item { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid rgba(255,255,255,0.08); }
+  .stat-label { color: rgba(255,255,255,0.6); }
+  .stat-value { font-size: 1.3rem; font-weight: 600; color: #64b5f6; }
+  
+  /* Chart Area */
+  .chart-area { grid-column: 1 / 4; height: 280px; }
+  .chart-area canvas { width: 100%; height: 100%; }
+  
+  /* Forecast */
+  .forecast { grid-column: 1 / 4; display: grid; grid-template-columns: repeat(7, 1fr); gap: 10px; }
+  .forecast-card {
+    background: rgba(255,255,255,0.05); border-radius: 14px; padding: 15px 10px;
+    text-align: center; border: 1px solid rgba(255,255,255,0.08); transition: all 0.3s;
+  }
+  .forecast-card:hover { background: rgba(255,255,255,0.1); transform: translateY(-4px); }
+  .forecast-day { font-size: 0.9rem; color: rgba(255,255,255,0.6); margin-bottom: 6px; }
+  .forecast-icon { font-size: 2.5rem; margin: 8px 0; }
+  .forecast-high { font-size: 1.1rem; font-weight: 600; }
+  .forecast-low { font-size: 0.85rem; color: rgba(255,255,255,0.5); }
+  
+  /* Loading & Error */
+  .loading { text-align: center; padding: 40px; color: rgba(255,255,255,0.5); font-size: 1.2rem; }
+  .error { text-align: center; padding: 40px; color: #ef5350; }
+  
+  /* Animation */
+  @keyframes fadeInUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+  .card { animation: fadeInUp 0.6s ease forwards; }
+  
+  /* Particles */
+  .particles { position: fixed; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: -1; }
+  
+  @media (max-width: 900px) {
+    .grid { grid-template-columns: 1fr; }
+    .current-weather { grid-column: 1; flex-direction: column; text-align: center; }
+    .stats { grid-column: 1; }
+    .chart-area { grid-column: 1; }
+    .forecast { grid-column: 1; grid-template-columns: repeat(4, 1fr); }
+    .forecast { overflow-x: auto; }
+  }
+</style>
+</head>
+<body>
+<canvas class="particles" id="particles"></canvas>
+<div class="container">
+  <div class="header">
+    <h1>🌤️ 天气<span>可视化</span>大屏</h1>
+    <div class="datetime">
+      <div class="time" id="currentTime">--:--</div>
+      <div id="currentDate">----年--月--日</div>
+    </div>
+  </div>
+  
+  <div class="search-box">
+    <input type="text" id="cityInput" placeholder="输入城市名称，如：北京、上海、Tokyo..." value="北京">
+    <button onclick="searchCity()">🔍 搜索</button>
+  </div>
+  
+  <div class="grid" id="dashboard">
+    <div class="loading" style="grid-column:1/4">⏳ 正在加载天气数据...</div>
+  </div>
+</div>
+
+<script>
+// ========== 背景粒子动画 ==========
+const canvas = document.getElementById('particles');
+const ctx = canvas.getContext('2d');
+canvas.width = window.innerWidth;
+canvas.height = window.innerHeight;
+const particles = [];
+for (let i = 0; i < 60; i++) {
+  particles.push({
+    x: Math.random() * canvas.width, y: Math.random() * canvas.height,
+    r: Math.random() * 2 + 0.5, speed: Math.random() * 0.4 + 0.1,
+    opacity: Math.random() * 0.6 + 0.2
+  });
+}
+function animateParticles() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  particles.forEach(p => {
+    p.y -= p.speed;
+    if (p.y < -5) { p.y = canvas.height + 5; p.x = Math.random() * canvas.width; }
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(150,200,255,${p.opacity})`;
+    ctx.fill();
+  });
+  requestAnimationFrame(animateParticles);
+}
+animateParticles();
+window.addEventListener('resize', () => { canvas.width = window.innerWidth; canvas.height = window.innerHeight; });
+
+// ========== 时钟 ==========
+function updateClock() {
+  const now = new Date();
+  document.getElementById('currentTime').textContent = now.toLocaleTimeString('zh-CN', { hour12: false });
+  document.getElementById('currentDate').textContent = now.toLocaleDateString('zh-CN', {
+    year: 'numeric', month: 'long', day: 'numeric', weekday: 'long'
+  });
+}
+updateClock();
+setInterval(updateClock, 1000);
+
+// ========== 天气图标映射 ==========
+const weatherCodes = {
+  0: { icon: '☀️', desc: '晴天' }, 1: { icon: '🌤️', desc: '少云' },
+  2: { icon: '⛅', desc: '多云' }, 3: { icon: '☁️', desc: '阴天' },
+  45: { icon: '🌫️', desc: '雾' }, 48: { icon: '🌫️', desc: '雾凇' },
+  51: { icon: '🌦️', desc: '小毛毛雨' }, 53: { icon: '🌦️', desc: '毛毛雨' }, 55: { icon: '🌧️', desc: '大毛毛雨' },
+  61: { icon: '🌧️', desc: '小雨' }, 63: { icon: '🌧️', desc: '中雨' }, 65: { icon: '🌧️', desc: '大雨' },
+  71: { icon: '❄️', desc: '小雪' }, 73: { icon: '❄️', desc: '中雪' }, 75: { icon: '❄️', desc: '大雪' },
+  80: { icon: '🌦️', desc: '阵雨' }, 81: { icon: '🌧️', desc: '中阵雨' }, 82: { icon: '⛈️', desc: '大阵雨' },
+  85: { icon: '🌨️', desc: '阵雪' }, 86: { icon: '🌨️', desc: '大阵雪' },
+  95: { icon: '⛈️', desc: '雷暴' }, 96: { icon: '⛈️', desc: '雷暴+冰雹' }, 99: { icon: '⛈️', desc: '强雷暴' }
+};
+function getWeather(code) { return weatherCodes[code] || { icon: '🌈', desc: '未知' }; }
+
+const weekDays = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+
+// ========== API 调用 ==========
+async function fetchWeather(lat, lon, cityName) {
+  const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&daily=temperature_2m_max,temperature_2m_min,weathercode,precipitation_probability_max,wind_speed_10m_max&current_weather=true&hourly=relativehumidity_2m,apparent_temperature&timezone=auto&forecast_days=7`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error('天气数据获取失败');
+  return await res.json();
+}
+
+async function geocode(city) {
+  const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(city)}&count=1&language=zh&format=json`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error('城市搜索失败');
+  const data = await res.json();
+  if (!data.results || data.results.length === 0) throw new Error('未找到该城市');
+  return data.results[0];
+}
+
+// ========== 渲染 ==========
+function render(data, cityName) {
+  const cw = data.current_weather;
+  const daily = data.daily;
+  const hourly = data.hourly;
+  const currentW = getWeather(cw.weathercode);
+  
+  const now = new Date();
+  const currentHour = now.getHours();
+  const humidity = hourly.relativehumidity_2m[currentHour] || '--';
+  const feelsLike = hourly.apparent_temperature[currentHour] || cw.temperature;
+  
+  const html = `
+    <div class="card current-weather">
+      <div class="current-icon">${currentW.icon}</div>
+      <div>
+        <div class="current-city">📍 ${cityName}</div>
+        <div class="current-desc">${currentW.desc} · 体感温度 ${feelsLike}°C</div>
+        <div class="current-temp">${Math.round(cw.temperature)}<sup>°C</sup></div>
+        <div class="current-details">
+          <div class="detail-item"><span class="icon">💧</span> 湿度 ${humidity}%</div>
+          <div class="detail-item"><span class="icon">💨</span> 风速 ${cw.windspeed} km/h</div>
+          <div class="detail-item"><span class="icon">🧭</span> 风向 ${cw.winddirection}°</div>
+        </div>
+      </div>
+    </div>
+    
+    <div class="card stats">
+      <div class="card-title">📊 今日详情</div>
+      <div class="stat-item"><span class="stat-label">最高温度</span><span class="stat-value">${daily.temperature_2m_max[0]}°C</span></div>
+      <div class="stat-item"><span class="stat-label">最低温度</span><span class="stat-value">${daily.temperature_2m_min[0]}°C</span></div>
+      <div class="stat-item"><span class="stat-label">降雨概率</span><span class="stat-value">${daily.precipitation_probability_max[0] || '--'}%</span></div>
+      <div class="stat-item"><span class="stat-label">最大风速</span><span class="stat-value">${daily.wind_speed_10m_max[0] || '--'} km/h</span></div>
+      <div class="stat-item"><span class="stat-label">天气状况</span><span class="stat-value">${currentW.desc}</span></div>
+      <div class="stat-item"><span class="stat-label">数据更新时间</span><span class="stat-value" style="font-size:0.85rem">${new Date(cw.time).toLocaleString('zh-CN')}</span></div>
+    </div>
+    
+    <div class="card chart-area">
+      <div class="card-title">📈 7日温度趋势</div>
+      <canvas id="tempChart"></canvas>
+    </div>
+    
+    <div class="forecast">
+      ${daily.time.map((d, i) => {
+        const w = getWeather(daily.weathercode[i]);
+        const date = new Date(d + 'T00:00:00');
+        const dayLabel = i === 0 ? '今天' : i === 1 ? '明天' : weekDays[date.getDay()];
+        return `
+          <div class="forecast-card">
+            <div class="forecast-day">${dayLabel}</div>
+            <div style="font-size:0.7rem;color:rgba(255,255,255,0.4)">${date.getMonth()+1}/${date.getDate()}</div>
+            <div class="forecast-icon">${w.icon}</div>
+            <div class="forecast-high">${Math.round(daily.temperature_2m_max[i])}°</div>
+            <div class="forecast-low">${Math.round(daily.temperature_2m_min[i])}°</div>
+          </div>`;
+      }).join('')}
+    </div>
+  `;
+  
+  document.getElementById('dashboard').innerHTML = html;
+  
+  // 画图表
+  setTimeout(() => {
+    const chartCanvas = document.getElementById('tempChart');
+    if (!chartCanvas) return;
+    const cctx = chartCanvas.getContext('2d');
+    const dpr = window.devicePixelRatio || 1;
+    const rect = chartCanvas.parentElement.getBoundingClientRect();
+    chartCanvas.width = rect.width * dpr;
+    chartCanvas.height = (rect.height - 30) * dpr;
+    chartCanvas.style.width = rect.width + 'px';
+    chartCanvas.style.height = (rect.height - 30) + 'px';
+    cctx.scale(dpr, dpr);
+    
+    const w = rect.width, h = rect.height - 30;
+    const highs = daily.temperature_2m_max, lows = daily.temperature_2m_min;
+    const allTemps = [...highs, ...lows];
+    const tMin = Math.floor(Math.min(...allTemps)) - 2;
+    const tMax = Math.ceil(Math.max(...allTemps)) + 2;
+    const padL = 50, padR = 30, padT = 20, padB = 40;
+    const gW = w - padL - padR, gH = h - padT - padB;
+    
+    const xScale = (i) => padL + (i / (highs.length - 1)) * gW;
+    const yScale = (v) => padT + gH - ((v - tMin) / (tMax - tMin)) * gH;
+    
+    // Grid
+    cctx.strokeStyle = 'rgba(255,255,255,0.08)';
+    cctx.lineWidth = 1;
+    for (let t = tMin; t <= tMax; t += 2) {
+      const y = yScale(t);
+      cctx.beginPath(); cctx.moveTo(padL, y); cctx.lineTo(w - padR, y); cctx.stroke();
+      cctx.fillStyle = 'rgba(255,255,255,0.5)'; cctx.font = '11px sans-serif';
+      cctx.fillText(t + '°', 10, y + 4);
+    }
+    
+    // X labels
+    cctx.fillStyle = 'rgba(255,255,255,0.5)'; cctx.font = '11px sans-serif'; cctx.textAlign = 'center';
+    highs.forEach((_, i) => cctx.fillText(daily.time[i].slice(5), xScale(i), h - 5));
+    
+    // Gradient fill
+    const grad = cctx.createLinearGradient(0, padT, 0, padT + gH);
+    grad.addColorStop(0, 'rgba(255,140,50,0.3)'); grad.addColorStop(1, 'rgba(66,165,245,0.05)');
+    
+    // High line + fill
+    cctx.beginPath();
+    highs.forEach((t, i) => i === 0 ? cctx.moveTo(xScale(i), yScale(t)) : cctx.lineTo(xScale(i), yScale(t)));
+    const highPts = highs.map((t, i) => ({ x: xScale(i), y: yScale(t) }));
+    cctx.lineTo(highPts[highPts.length-1].x, padT + gH);
+    cctx.lineTo(highPts[0].x, padT + gH);
+    cctx.closePath(); cctx.fillStyle = grad; cctx.fill();
+    
+    // High line
+    cctx.beginPath();
+    highs.forEach((t, i) => i === 0 ? cctx.moveTo(xScale(i), yScale(t)) : cctx.lineTo(xScale(i), yScale(t)));
+    cctx.strokeStyle = '#ff8a50'; cctx.lineWidth = 2.5; cctx.stroke();
+    
+    // Low line
+    cctx.beginPath();
+    lows.forEach((t, i) => i === 0 ? cctx.moveTo(xScale(i), yScale(t)) : cctx.lineTo(xScale(i), yScale(t)));
+    cctx.strokeStyle = '#64b5f6'; cctx.lineWidth = 2.5; cctx.stroke();
+    
+    // Dots
+    highs.forEach((t, i) => { cctx.beginPath(); cctx.arc(xScale(i), yScale(t), 5, 0, Math.PI*2); cctx.fillStyle = '#ff8a50'; cctx.fill(); cctx.strokeStyle = '#fff'; cctx.lineWidth = 1.5; cctx.stroke(); });
+    lows.forEach((t, i) => { cctx.beginPath(); cctx.arc(xScale(i), yScale(t), 5, 0, Math.PI*2); cctx.fillStyle = '#64b5f6'; cctx.fill(); cctx.strokeStyle = '#fff'; cctx.lineWidth = 1.5; cctx.stroke(); });
+    
+    // Legend
+    cctx.font = '12px sans-serif'; cctx.textAlign = 'left';
+    cctx.fillStyle = '#ff8a50'; cctx.fillRect(10, 8, 12, 12);
+    cctx.fillStyle = '#fff'; cctx.fillText('最高温度', 26, 19);
+    cctx.fillStyle = '#64b5f6'; cctx.fillRect(90, 8, 12, 12);
+    cctx.fillStyle = '#fff'; cctx.fillText('最低温度', 106, 19);
+  }, 100);
+}
+
+// ========== 搜索 ==========
+async function searchCity() {
+  const city = document.getElementById('cityInput').value.trim();
+  if (!city) return;
+  document.getElementById('dashboard').innerHTML = '<div class="loading" style="grid-column:1/4">⏳ 正在查询...</div>';
+  try {
+    const loc = await geocode(city);
+    const data = await fetchWeather(loc.latitude, loc.longitude, loc.name);
+    render(data, loc.country ? `${loc.name}, ${loc.country}` : loc.name);
+  } catch (e) {
+    document.getElementById('dashboard').innerHTML = `
+      <div class="error" style="grid-column:1/4">❌ ${e.message}<br><small>请检查城市名称或网络连接</small></div>
+    `;
+  }
+}
+
+// ========== 初始加载 ==========
+searchCity();
+</script>
+</body>
+</html>
